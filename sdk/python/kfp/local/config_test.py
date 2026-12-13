@@ -128,6 +128,25 @@ class TestInitCalls(unittest.TestCase):
         ):
             local.init(runner='foo')
 
+    def test_failed_init_preserves_previous_session(self):
+        """A rejected init() call must not replace a valid session config."""
+        local.init(
+            pipeline_root='my/local/root',
+            runner=local.SubprocessRunner(use_venv=False),
+        )
+
+        with self.assertRaises(ValueError):
+            local.init(runner=None)
+
+        instance = config.LocalExecutionConfig.instance
+        self.assertEqual(
+            instance.pipeline_root, os.path.abspath('my/local/root')
+        )
+        self.assertEqual(
+            instance.runner, local.SubprocessRunner(use_venv=False)
+        )
+        config.LocalExecutionConfig.validate()
+
     @mock.patch('kfp.local.pip_install_manager.pip_install_manager.configure')
     def test_subprocess_runner_configures_pip_manager_without_venv(
         self, mock_configure

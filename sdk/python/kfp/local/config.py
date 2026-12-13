@@ -226,9 +226,9 @@ class LocalExecutionConfig:
         enable_caching: bool = False,
         cache_root: Optional[str] = None,
     ) -> 'LocalExecutionConfig':
-        # singleton pattern
-        cls.instance = super(LocalExecutionConfig, cls).__new__(cls)
-        return cls.instance
+        # The singleton is published in __init__, after validation succeeds,
+        # so a rejected init() call leaves the previous session untouched.
+        return super(LocalExecutionConfig, cls).__new__(cls)
 
     def __init__(
         self,
@@ -256,6 +256,7 @@ class LocalExecutionConfig:
         self.raise_on_error = raise_on_error
         self.enable_caching = enable_caching
         self.cache_root = cache_root
+        LocalExecutionConfig.instance = self
 
     @classmethod
     def validate(cls):
