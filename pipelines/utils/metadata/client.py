@@ -31,7 +31,6 @@ from pipelines.utils.metadata.dto import (
     TableUpdateInput,
     _to_iso8601,
 )
-from pipelines.utils.utils import log
 from pipelines.utils.vault import get_credentials_from_secret
 
 _API_URL_BY_ENV = {
@@ -54,16 +53,31 @@ class BackendMutationError(RuntimeError):
 _FUSO_BRASILIA = ZoneInfo("America/Sao_Paulo")
 
 
-def _datetime_in_brasilia(latest: str) -> datetime.datetime:
-    """Instante de `Update.latest` no horário de Brasília.
+def _date_in_brasilia(latest: str) -> datetime.date:
+    """Data de calendário de `Update.latest` no horário de Brasília.
 
     O backend devolve o instante em UTC. Pegar os 10 primeiros caracteres dava
     a data em UTC: uma carga às 22h de Brasília do dia D virava D+1, e a
     publicação da fonte em D+1 empatava e não era carregada. As datas das
-    fontes e o calendário da equipe são de Brasília, então a conversão sai
-    daqui. Um valor sem fuso é lido como está. O datetime (e não só a data)
-    preserva a precisão que o guarda de regressão de `upsert_raw_source_update`
-    compara.
+    fontes e o calendário da equipe são de Brasília, então a data sai daqui.
+    Um valor sem fuso é lido como está.
+    """
+    try:
+        instant = datetime.datetime.fromisoformat(
+            latest.replace("Z", "+00:00")
+        )
+    except ValueError:
+        return datetime.datetime.strptime(latest[:10], "%Y-%m-%d").date()
+    if instant.tzinfo is None:
+        return instant.date()
+    return instant.astimezone(_FUSO_BRASILIA).date()
+
+
+def _instant_in_brasilia(latest: str) -> datetime.datetime:
+    """Instante de `Update.latest` no horário de Brasília (preserva a hora).
+
+    Usado pelo guarda de regressão de `upsert_raw_source_update`, que compara
+    com precisão de datetime. Um valor sem fuso é lido como está.
     """
     try:
         instant = datetime.datetime.fromisoformat(
@@ -321,10 +335,7 @@ class MetadataClient:
     ) -> datetime.date | None:
         """Lê o campo `latest` do `Update` vinculado à `Table`."""
         table_pk = self.get_table_id(dataset_id, table_id)
-        latest = self._read_update_latest(
-            "$table_Id: ID", table_pk, "table_Id"
-        )
-        return latest.date() if latest is not None else None
+        return self._read_update_latest("$table_Id: ID", table_pk, "table_Id")
 
     def get_coverage_max_date(
         self, dataset_id: str, table_id: str
@@ -371,14 +382,13 @@ class MetadataClient:
         rds_id = self._raw_source_id(dataset_id, table_id, url=url)
         if rds_id is None:
             return None
-        latest = self._read_update_latest(
+        return self._read_update_latest(
             "$rawDataSource_Id: ID", rds_id, "rawDataSource_Id"
         )
-        return latest.date() if latest is not None else None
 
     def _read_update_latest(
-        self, filter_decl: str, value: str, field: str
-    ) -> datetime.datetime | None:
+        self, filter_decl: str, value: str, field: str, *, precise: bool = False
+    ) -> datetime.date | datetime.datetime | None:
         query = f"""query({filter_decl}) {{
             allUpdate({field}: ${field}) {{ edges {{ node {{ id, latest }} }} }}
         }}"""
@@ -386,7 +396,8 @@ class MetadataClient:
         nodes = response["allUpdate"]["items"]
         if not nodes or not nodes[0].get("latest"):
             return None
-        return _datetime_in_brasilia(nodes[0]["latest"])
+        parse = _instant_in_brasilia if precise else _date_in_brasilia
+        return parse(nodes[0]["latest"])
 
     # ------------------------------------------------------ escrita (1 por entidade)
     def upsert_raw_source_poll(
@@ -433,16 +444,19 @@ class MetadataClient:
             # O Update da fonte é o máximo entre as tabelas que a usam: uma
             # tabela com dado mais antigo não pode fazê-lo regredir.
             current = self._read_update_latest(
-                "$rawDataSource_Id: ID", rds_id, "rawDataSource_Id"
+                "$rawDataSource_Id: ID",
+                rds_id,
+                "rawDataSource_Id",
+                precise=True,
             )
-            new = datetime.datetime.fromisoformat(latest_iso)
+            new = _instant_in_brasilia(latest_iso)
             if (
                 current is not None
                 and current.tzinfo is not None
                 and new.tzinfo is None
             ):
-                # `latest` vem como data (meia-noite naive); o `current` do
-                # backend pode ter offset. Mesmo fuso antes de comparar.
+                # `latest` chega como data (meia-noite naive); o `current` do
+                # backend pode trazer offset. Mesmo fuso antes de comparar.
                 new = new.replace(tzinfo=_FUSO_BRASILIA)
             if current is not None and new <= current:
                 log(
