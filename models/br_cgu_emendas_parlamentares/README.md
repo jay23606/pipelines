@@ -62,11 +62,7 @@ O CSV usa `;` como separador, codificação latin1 e vírgula decimal nas seis c
 
 ### Agendamento
 
-O `check_update` roda todo dia às 19:30, no horário de Brasília. A carga que termina depois das 18h
-fica registrada no backend com a data do dia seguinte. Por isso, um arquivo publicado no dia seguinte
-a uma carga empata com a data da tabela, e o check não o vê como novo. Os dados dele só entram quando
-a fonte publicar de novo, em outro dia. Com publicação diária, a tabela é recarregada dia sim, dia
-não.
+O `check_update` roda todo dia às 19:30, no horário de Brasília.
 
 ## Tratamento *
 

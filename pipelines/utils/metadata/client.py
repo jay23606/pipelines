@@ -436,6 +436,14 @@ class MetadataClient:
                 "$rawDataSource_Id: ID", rds_id, "rawDataSource_Id"
             )
             new = datetime.datetime.fromisoformat(latest_iso)
+            if (
+                current is not None
+                and current.tzinfo is not None
+                and new.tzinfo is None
+            ):
+                # `latest` vem como data (meia-noite naive); o `current` do
+                # backend pode ter offset. Mesmo fuso antes de comparar.
+                new = new.replace(tzinfo=_FUSO_BRASILIA)
             if current is not None and new <= current:
                 log(
                     f"RawDataSource.Update não alterado: {new} não é maior "
