@@ -387,7 +387,12 @@ class MetadataClient:
         )
 
     def _read_update_latest(
-        self, filter_decl: str, value: str, field: str, *, precise: bool = False
+        self,
+        filter_decl: str,
+        value: str,
+        field: str,
+        *,
+        precise: bool = False,
     ) -> datetime.date | datetime.datetime | None:
         query = f"""query({filter_decl}) {{
             allUpdate({field}: ${field}) {{ edges {{ node {{ id, latest }} }} }}
