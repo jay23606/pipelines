@@ -31,6 +31,7 @@ from pipelines.utils.metadata.dto import (
     TableUpdateInput,
     _to_iso8601,
 )
+from pipelines.utils.utils import log
 from pipelines.utils.vault import get_credentials_from_secret
 
 _API_URL_BY_ENV = {
